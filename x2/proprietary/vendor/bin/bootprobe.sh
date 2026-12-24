@@ -1,8 +1,8 @@
 #!/system/bin/sh
-# Sample the failing boot into /cache. The machine stops about 2.4 s after this
-# starts, so the two things that decide the open questions go first, in their
-# own file: the IPA clock state, and whether the watchdog pet timer is still
-# being serviced. Each block is synced.
+# Sample the failing boot into /cache. The machine stops at about 22.5 s, and
+# this starts at about 16 s, so there are roughly 6 s to work with: the clock,
+# interrupt and watchdog state go first, in their own file, and the per-sample
+# detail follows. Each block is synced.
 D=/cache
 P=$D/boot_probe.txt
 C=$D/boot_clocks.txt
@@ -38,15 +38,15 @@ clocks() {
 	echo "-- watchdog pet state" >> $C
 	dmesg | grep -iE 'msm_watchdog|scm_hb|Watchdog' | tail -20 >> $C 2>&1
 	sync
-	ps -A -o PID,STAT,NAME 2>/dev/null | grep -iE 'wdog|atchdog' >> $C 2>&1
-	for p in /proc/[0-9]*; do
-		n=$(cat $p/comm 2>/dev/null)
-		case "$n" in
-		*wdog*|*atchdog*)
-			echo "== $p $n" >> $C
-			cat $p/stack >> $C 2>&1
-			;;
-		esac
+	# One ps, not a walk of /proc: the previous version forked a cat per pid and
+	# then blocked forever on a stack read, which is why the last capture has a
+	# clocks file and no probe file at all. Every stack read is bounded, and
+	# wchan is written first because it is cheap and never blocks.
+	wd=$(ps -A -o PID,STAT,NAME 2>/dev/null | grep -iE 'wdog|atchdog')
+	echo "$wd" >> $C
+	echo "$wd" | while read pid st name; do
+		echo "== $pid $name $st wchan=$(cat /proc/$pid/wchan 2>/dev/null)" >> $C
+		timeout -s KILL 1 cat /proc/$pid/stack >> $C 2>&1
 	done
 	sync
 }
@@ -57,15 +57,14 @@ say() {
 }
 
 stacks() {
-	for p in /proc/[0-9]*; do
-		st=$(awk '/^State:/{print $2}' $p/status 2>/dev/null)
-		case "$st" in
-		D|R)
-			echo "== $p $(cat $p/comm 2>/dev/null) $st" >> $P
-			cat $p/stack >> $P 2>&1
-			sync
-			;;
-		esac
+	# Same shape as the watchdog loop: one ps, then a bounded read per D/R task.
+	# A D task is exactly what we want to see, so the filter stays - but a stack
+	# read on one can block indefinitely, so it gets a hard 1 s cap and wchan
+	# goes down first in case the cap fires.
+	ps -A -o PID,STAT,NAME 2>/dev/null | awk '$2 ~ /^[DR]/ {print $1, $2, $3}' | while read pid st name; do
+		echo "== $pid $name $st wchan=$(cat /proc/$pid/wchan 2>/dev/null)" >> $P
+		timeout -s KILL 1 cat /proc/$pid/stack >> $P 2>&1
+		sync
 	done
 }
 
@@ -85,13 +84,15 @@ sample() {
 clocks
 n=0
 sample first
-while [ $n -lt 60 ]; do
+while [ $n -lt 120 ]; do
 	n=$((n + 1))
-	# 2 s cadence until 14 s, then 0.5 s: a 2 s cadence can put the last sample
-	# up to 2 s before a 17.0 s stop, which misses a storm that starts at 16.9.
+	# 2 s cadence until 14 s, 500 ms through the 14-30 s window where the stop
+	# actually happens, then 2 s again. The fast window is what catches a storm
+	# that starts at 16.9 s; the slow tail is so a boot that merely takes 45 s is
+	# not mistaken for a hang and rebooted to recovery.
 	sec=$(cut -d' ' -f1 /proc/uptime)
 	sec=${sec%%.*}
-	if [ "${sec:-0}" -ge 14 ] 2>/dev/null; then
+	if [ "${sec:-0}" -ge 14 ] && [ "${sec:-0}" -lt 30 ] 2>/dev/null; then
 		sleep 0.5
 	else
 		sleep 2
