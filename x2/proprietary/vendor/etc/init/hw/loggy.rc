@@ -1,0 +1,63 @@
+# Boot-time logging, replacing nothing: the failing boot never reaches
+# boot_completed, so these four run from post-fs until the device dies, and
+# they stop themselves if a boot ever does complete.
+#
+# /metadata does not exist on the x2, so everything lands in /cache.
+# Fixed names, removed at post-fs, rotated with a 1 MB cap, so a boot that
+# never dies and never completes cannot fill the partition.
+
+on post-fs
+    rm /cache/boot_log_all.txt
+    rm /cache/boot_log_all.txt.1
+    rm /cache/boot_log_crash.txt
+    rm /cache/boot_log_crash.txt.1
+    rm /cache/boot_log_kernel.txt
+    rm /cache/boot_log_kernel.txt.1
+    rm /cache/boot_log_events.txt
+    rm /cache/boot_log_events.txt.1
+    start loggy_all
+    start loggy_crash
+    start loggy_kernel
+    start loggy_events
+    start bootprobe
+
+on property:sys.boot_completed=1
+    stop loggy_all
+    stop loggy_crash
+    stop loggy_kernel
+    stop loggy_events
+
+service loggy_all /system/bin/logcat -b all -f /cache/boot_log_all.txt -r 1024 -n 2
+    class core
+    user root
+    group root log system
+    oneshot
+    disabled
+
+service loggy_crash /system/bin/logcat -b crash -f /cache/boot_log_crash.txt -r 256 -n 2
+    class core
+    user root
+    group root log system
+    oneshot
+    disabled
+
+service loggy_kernel /system/bin/logcat -b kernel -f /cache/boot_log_kernel.txt -r 256 -n 2
+    class core
+    user root
+    group root log system
+    oneshot
+    disabled
+
+service loggy_events /system/bin/logcat -b events -f /cache/boot_log_events.txt -r 256 -n 2
+    class core
+    user root
+    group root log system
+    oneshot
+    disabled
+
+service bootprobe /system/bin/sh /vendor/bin/bootprobe.sh
+    class core
+    user root
+    group root
+    oneshot
+    disabled
