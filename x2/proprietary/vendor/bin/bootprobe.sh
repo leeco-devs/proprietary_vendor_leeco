@@ -26,10 +26,14 @@ clocks() {
 	echo "-- cmdline" >> $C
 	cat /proc/cmdline >> $C 2>&1
 	cat /sys/class/kgsl/kgsl-3d0/gpu_model >> $C 2>&1
-	grep -i kgsl /proc/interrupts >> $C 2>&1
 	cat /sys/kernel/debug/clk/clk_summary 2>/dev/null | grep -iE 'ipa|mdp|mdss|dsi' >> $C 2>&1
 	sync
-	grep -iE 'ipa|wdog' /proc/interrupts >> $C 2>&1
+	# The whole file, not a grep: the SLIMbus BAM's IRQ is a plain request_irq
+	# whose handler returns IRQ_HANDLED unconditionally, so a level-high storm
+	# there pins a CPU without ever showing up as a thread in /proc/*/stack.
+	# The interrupt counts are the only cheap evidence for that case.
+	echo "-- interrupts" >> $C
+	cat /proc/interrupts >> $C 2>&1
 	sync
 	echo "-- watchdog pet state" >> $C
 	dmesg | grep -iE 'msm_watchdog|scm_hb|Watchdog' | tail -20 >> $C 2>&1
@@ -81,9 +85,17 @@ sample() {
 clocks
 n=0
 sample first
-while [ $n -lt 40 ]; do
+while [ $n -lt 60 ]; do
 	n=$((n + 1))
-	sleep 2
+	# 2 s cadence until 14 s, then 0.5 s: a 2 s cadence can put the last sample
+	# up to 2 s before a 17.0 s stop, which misses a storm that starts at 16.9.
+	sec=$(cut -d' ' -f1 /proc/uptime)
+	sec=${sec%%.*}
+	if [ "${sec:-0}" -ge 14 ] 2>/dev/null; then
+		sleep 0.5
+	else
+		sleep 2
+	fi
 	if [ "$(getprop sys.boot_completed)" = "1" ]; then
 		say "===== boot completed, probe stopping"
 		sync
