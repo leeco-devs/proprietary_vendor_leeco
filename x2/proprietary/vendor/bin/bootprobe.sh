@@ -9,6 +9,18 @@ C=$D/boot_clocks.txt
 rm -f $P $C
 sync
 
+# init.qcom.sh drops console_loglevel to 6 at ~17 s, which is why every capture
+# so far looks like the kernel stopped there. Put it back to 8 first.
+echo 8 > /proc/sys/kernel/printk
+
+subsys() {
+	echo "-- msm_subsys state" >> $C
+	for d in /sys/bus/msm_subsys/devices/*/; do
+		echo "$(cat $d/name 2>/dev/null) $(cat $d/state 2>/dev/null)" >> $C
+	done
+	sync
+}
+
 clocks() {
 	echo "===== uptime=$(cut -d' ' -f1 /proc/uptime)" >> $C
 	echo "-- cmdline" >> $C
@@ -56,10 +68,11 @@ stacks() {
 sample() {
 	say "===== sample $1 uptime=$(cut -d' ' -f1 /proc/uptime)"
 	clocks
+	subsys
 	stacks
 	ps -A -o PID,PPID,STAT,NAME >> $P 2>&1
 	sync
-	dmesg | tail -100 >> $P 2>&1
+	dmesg | grep -iE 'subsys|adsp|err_ready|POWERUP' | tail -100 >> $P 2>&1
 	sync
 	logcat -d -b all -t 80 >> $P 2>&1
 	sync
@@ -71,6 +84,11 @@ sample first
 while [ $n -lt 40 ]; do
 	n=$((n + 1))
 	sleep 2
+	if [ "$(getprop sys.boot_completed)" = "1" ]; then
+		say "===== boot completed, probe stopping"
+		sync
+		exit 0
+	fi
 	sample $n
 done
 sync
