@@ -17,6 +17,8 @@ PRODUCT_COPY_FILES += \
     vendor/leeco/zl1/proprietary/vendor/etc/ad_calib_le_zl1.cfg:$(TARGET_COPY_OUT_VENDOR)/etc/ad_calib_le_zl1.cfg \
     vendor/leeco/zl1/proprietary/vendor/etc/drc/drc_cfg_AZ.txt:$(TARGET_COPY_OUT_VENDOR)/etc/drc/drc_cfg_AZ.txt \
     vendor/leeco/zl1/proprietary/vendor/etc/dts/dts-m6m8-lic.key:$(TARGET_COPY_OUT_VENDOR)/etc/dts/dts-m6m8-lic.key \
+    vendor/leeco/zl1/proprietary/vendor/etc/init/hw/loggy.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/loggy.rc \
+    vendor/leeco/zl1/proprietary/vendor/bin/bootprobe.sh:$(TARGET_COPY_OUT_VENDOR)/bin/bootprobe.sh \
     vendor/leeco/zl1/proprietary/vendor/firmware/a530_zap.b00:$(TARGET_COPY_OUT_VENDOR)/firmware/a530_zap.b00 \
     vendor/leeco/zl1/proprietary/vendor/firmware/zl0/a530_zap.b00:$(TARGET_COPY_OUT_VENDOR)/firmware/zl0/a530_zap.b00 \
     vendor/leeco/zl1/proprietary/vendor/firmware/a530_zap.b01:$(TARGET_COPY_OUT_VENDOR)/firmware/a530_zap.b01 \
